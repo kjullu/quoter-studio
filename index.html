@@ -1,0 +1,667 @@
+<!doctype html>
+<!--
+  Quoter Studio adapts the Equicord Quoter rendering (2026-11-29) and adds a standalone
+  editor, picture positioning, and more layouts and sizes.
+  Upstream: https://github.com/Equicord/Equicord/tree/main/src/equicordplugins/quoter
+  Copyright (c) 2025 Vendicated and contributors
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Source: https://github.com/kjullu/quoter-studio
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quoter Studio</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@300;400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300;1,300&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;1,300&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Momo+Signature&display=swap">
+<style>
+/* Layout: preview + export on the left (sticky on desktop), all settings in one column on the right; stacks on phones. */
+:root {
+  --bg: #eceef1;
+  --panel: #ffffff;
+  --field: #f5f6f8;
+  --fg: #17191d;
+  --muted: #5f6570;
+  --line: #d6dae0;
+  --accent: #8a5d00;
+  --accent-soft: #f6ecd6;
+  --accent-fg: #ffffff;
+  --stage: #d9dde3;
+  --ui: "M PLUS Rounded 1c", "Nunito", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131417; --panel: #1b1d21; --field: #24272c; --fg: #eceef1; --muted: #9aa0aa;
+    --line: #30333a; --accent: #e3a92c; --accent-soft: #3a2d12; --accent-fg: #1b1300; --stage: #0c0d0f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131417; --panel: #1b1d21; --field: #24272c; --fg: #eceef1; --muted: #9aa0aa;
+  --line: #30333a; --accent: #e3a92c; --accent-soft: #3a2d12; --accent-fg: #1b1300; --stage: #0c0d0f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--ui); font-size: 15px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 40px;
+}
+.app { max-width: 1240px; margin: 0 auto; display: grid; gap: 20px; }
+h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 880px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.stage { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); display: grid; gap: 14px; min-width: 0; }
+@media (max-width: 880px) { .stage { position: static; } }
+.frame {
+  background: var(--stage); border-radius: 18px; padding: clamp(12px, 3vw, 28px);
+  display: grid; place-items: center; min-height: 240px; position: relative;
+  outline: 2px dashed transparent; outline-offset: -8px; transition: outline-color .15s;
+}
+.frame.drag { outline-color: var(--accent); }
+#out { display: block; max-width: 100%; max-height: 70vh; width: auto; height: auto; border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.actions .spacer { flex: 1; }
+button.btn {
+  font: inherit; font-weight: 500; border-radius: 10px; padding: 10px 18px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+}
+button.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button.btn:hover { filter: brightness(1.06); }
+button.btn:active { transform: translateY(1px); }
+#status { margin: 0; min-height: 1.45em; color: var(--muted); font-size: 14px; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 20px 20px; display: grid; gap: 0; min-width: 0; }
+fieldset { border: 0; margin: 0; padding: 16px 0 18px; display: grid; gap: 14px; min-width: 0; }
+fieldset + fieldset { border-top: 1px solid var(--line); }
+legend { font-weight: 700; font-size: 16px; padding: 0; margin-bottom: 4px; float: left; width: 100%; }
+legend + * { clear: both; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field > span, .label { font-size: 13px; color: var(--muted); font-weight: 500; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 420px) { .row { grid-template-columns: 1fr; } }
+input[type=text], textarea, select {
+  font: inherit; color: var(--fg); background: var(--field); border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 12px; width: 100%; min-width: 0;
+}
+textarea { resize: vertical; min-height: 92px; }
+.at { position: relative; }
+.at::before { content: "@"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.at input { padding-left: 28px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=text]:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
+
+.pic { display: flex; align-items: center; gap: 14px; }
+.pic img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--field); border: 1px solid var(--line); flex: none; }
+.pic .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.pic .btn { padding: 7px 14px; font-size: 14px; }
+.hint { font-size: 13px; color: var(--muted); margin: 0; }
+
+/* Segmented controls */
+.seg { display: flex; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; }
+.seg label { flex: 1; position: relative; }
+.seg input, .tiles input, .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: block; text-align: center; padding: 6px 8px; border-radius: 7px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.seg input:checked + span { background: var(--panel); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); }
+
+/* Layout tiles */
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 420px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tiles label { position: relative; }
+.tiles .t { display: grid; gap: 6px; justify-items: center; padding: 10px 4px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--muted); font-size: 12px; font-weight: 500; text-align: center; }
+.tiles svg { width: 100%; max-width: 54px; height: auto; display: block; }
+.tiles input:checked + .t { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+.tiles input:focus-visible + .t { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Switches */
+.switches { display: grid; gap: 2px; }
+.switch { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 8px 0; gap: 12px; }
+.switch .knob { width: 40px; height: 24px; border-radius: 12px; background: var(--line); position: relative; flex: none; transition: background .15s; }
+.switch .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.switch input:checked ~ .knob { background: var(--accent); }
+.switch input:checked ~ .knob::after { transform: translateX(16px); }
+.switch input:focus-visible ~ .knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Picture position */
+#out { cursor: grab; touch-action: none; user-select: none; }
+#out.dragging { cursor: grabbing; }
+.zoom { display: flex; align-items: center; gap: 10px; }
+.zoom input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.zoom output { font-size: 13px; color: var(--muted); min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.zoom .btn { padding: 6px 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <h1>Quoter Studio</h1>
+  <main class="grid">
+    <section class="stage">
+      <div class="frame" id="drop" title="Drop a picture here">
+        <canvas id="out" width="1200" height="600" aria-label="Quote image preview"></canvas>
+      </div>
+      <div class="actions">
+        <div class="seg" role="radiogroup" aria-label="File format">
+          <label><input type="radio" name="format" value="png" id="fmt-png" checked><span>PNG</span></label>
+          <label><input type="radio" name="format" value="gif" id="fmt-gif"><span>GIF</span></label>
+        </div>
+        <div class="spacer"></div>
+        <button type="button" class="btn" id="copy">Copy image</button>
+        <button type="button" class="btn primary" id="download">Download</button>
+      </div>
+      <p id="status" aria-live="polite"></p>
+    </section>
+
+    <form class="panel" id="form" autocomplete="off">
+      <fieldset>
+        <legend>Message</legend>
+        <div class="field">
+          <span>Picture</span>
+          <div class="pic">
+            <img id="thumb" alt="">
+            <div class="btns">
+              <button type="button" class="btn" id="pick">Choose picture</button>
+              <button type="button" class="btn" id="clearpic">Remove</button>
+            </div>
+            <input type="file" id="file" accept="image/*" hidden>
+          </div>
+          <p class="hint">You can also drop or paste an image.</p>
+        </div>
+        <div class="field">
+          <span>Zoom and position</span>
+          <div class="zoom">
+            <input type="range" id="zoom" min="1" max="4" step="0.01" aria-label="Zoom picture">
+            <output id="zoomOut" for="zoom">100%</output>
+            <button type="button" class="btn" id="resetPos">Reset</button>
+          </div>
+          <p class="hint">Drag the preview to move the picture. Scroll or pinch on it to zoom.</p>
+        </div>
+        <label class="field"><span>Quote</span>
+          <textarea id="quote" data-k="quote" rows="3"></textarea>
+        </label>
+        <div class="row">
+          <label class="field"><span>Name</span><input type="text" id="name" data-k="name"></label>
+          <label class="field"><span>Username</span><div class="at"><input type="text" id="username" data-k="username" placeholder="optional"></div></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Layout</legend>
+        <div class="tiles" role="radiogroup" aria-label="Layout">
+          <label title="Picture on the left"><input type="radio" name="layout" value="left" id="lay-left"><span class="t">
+            <svg viewBox="0 0 48 30" aria-hidden="true"><rect x=".5" y=".5" width="47" height="29" rx="3" fill="none" stroke="currentColor" opacity=".5"/><rect x="1" y="1" width="18" height="28" rx="2" fill="currentColor" opacity=".45"/><rect x="25" y="11" width="18" height="2.4" rx="1.2" fill="currentColor"/><rect x="27" y="15" width="14" height="2.4" rx="1.2" fill="currentColor"/><rect x="30" y="20" width="8" height="1.8" rx=".9" fill="currentColor" opacity=".6"/></svg>Left</span></label>
+          <label title="Picture on the right"><input type="radio" name="layout" value="right" id="lay-right"><span class="t">
+            <svg viewBox="0 0 48 30" aria-hidden="true"><rect x=".5" y=".5" width="47" height="29" rx="3" fill="none" stroke="currentColor" opacity=".5"/><rect x="29" y="1" width="18" height="28" rx="2" fill="currentColor" opacity=".45"/><rect x="5" y="11" width="18" height="2.4" rx="1.2" fill="currentColor"/><rect x="7" y="15" width="14" height="2.4" rx="1.2" fill="currentColor"/><rect x="10" y="20" width="8" height="1.8" rx=".9" fill="currentColor" opacity=".6"/></svg>Right</span></label>
+          <label title="Picture on top"><input type="radio" name="layout" value="top" id="lay-top"><span class="t">
+            <svg viewBox="0 0 48 30" aria-hidden="true"><rect x=".5" y=".5" width="47" height="29" rx="3" fill="none" stroke="currentColor" opacity=".5"/><rect x="1" y="1" width="46" height="14" rx="2" fill="currentColor" opacity=".45"/><rect x="12" y="18" width="24" height="2.4" rx="1.2" fill="currentColor"/><rect x="15" y="22" width="18" height="2.4" rx="1.2" fill="currentColor"/><rect x="20" y="26" width="8" height="1.6" rx=".8" fill="currentColor" opacity=".6"/></svg>Top</span></label>
+          <label title="Picture behind the text"><input type="radio" name="layout" value="backdrop" id="lay-backdrop"><span class="t">
+            <svg viewBox="0 0 48 30" aria-hidden="true"><rect x=".5" y=".5" width="47" height="29" rx="3" fill="currentColor" opacity=".28" stroke="currentColor"/><rect x="10" y="10" width="28" height="2.4" rx="1.2" fill="currentColor"/><rect x="13" y="14" width="22" height="2.4" rx="1.2" fill="currentColor"/><rect x="20" y="20" width="8" height="1.8" rx=".9" fill="currentColor" opacity=".6"/></svg>Behind</span></label>
+          <label title="Small round picture"><input type="radio" name="layout" value="circle" id="lay-circle"><span class="t">
+            <svg viewBox="0 0 48 30" aria-hidden="true"><rect x=".5" y=".5" width="47" height="29" rx="3" fill="none" stroke="currentColor" opacity=".5"/><circle cx="24" cy="9" r="5" fill="currentColor" opacity=".45"/><rect x="11" y="17" width="26" height="2.4" rx="1.2" fill="currentColor"/><rect x="14" y="21" width="20" height="2.4" rx="1.2" fill="currentColor"/><rect x="20" y="25.5" width="8" height="1.6" rx=".8" fill="currentColor" opacity=".6"/></svg>Round</span></label>
+        </div>
+        <div class="field"><span class="label">Size</span>
+          <div class="seg" role="radiogroup" aria-label="Size">
+            <label><input type="radio" name="size" value="wide" id="size-wide"><span>Wide 2:1</span></label>
+            <label><input type="radio" name="size" value="square" id="size-square"><span>Square</span></label>
+            <label><input type="radio" name="size" value="tall" id="size-tall"><span>Tall 4:5</span></label>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Style</legend>
+        <label class="field"><span>Quote font</span>
+          <select id="font" data-k="font">
+            <option>M PLUS Rounded 1c</option>
+            <option>Open Sans</option>
+            <option>Lora</option>
+            <option>Merriweather</option>
+            <option>Playfair Display</option>
+            <option>Caveat</option>
+            <option>Momo Signature</option>
+          </select>
+        </label>
+        <div class="row">
+          <div class="field"><span class="label">Colors</span>
+            <div class="seg" role="radiogroup" aria-label="Colors">
+              <label><input type="radio" name="theme" value="dark" id="th-dark"><span>Dark</span></label>
+              <label><input type="radio" name="theme" value="light" id="th-light"><span>Light</span></label>
+            </div>
+          </div>
+          <div class="field"><span class="label">Text align</span>
+            <div class="seg" role="radiogroup" aria-label="Text align">
+              <label><input type="radio" name="align" value="center" id="al-center"><span>Center</span></label>
+              <label><input type="radio" name="align" value="left" id="al-left"><span>Left</span></label>
+            </div>
+          </div>
+        </div>
+        <div class="switches">
+          <label class="switch"><span>Black and white picture</span><input type="checkbox" id="gray" data-k="gray"><span class="knob"></span></label>
+          <label class="switch"><span>Quotation marks</span><input type="checkbox" id="marks" data-k="marks"><span class="knob"></span></label>
+          <label class="switch"><span>Italic quote</span><input type="checkbox" id="italic" data-k="italic"><span class="knob"></span></label>
+          <label class="switch"><span>Watermark</span><input type="checkbox" id="wm" data-k="wm"><span class="knob"></span></label>
+        </div>
+        <label class="field" id="wmfield"><span>Watermark text</span><input type="text" id="wmText" data-k="wmText" maxlength="32"></label>
+      </fieldset>
+    </form>
+  </main>
+</div>
+
+<script>
+(() => {
+  const DEFAULTS = {
+    quote: "It worked on my machine, so I shipped my machine.",
+    name: "Sam Rivers",
+    username: "samrivers",
+    layout: "left", size: "wide", font: "M PLUS Rounded 1c",
+    theme: "dark", align: "center",
+    gray: true, marks: false, italic: false, wm: false, wmText: "Made with Quoter",
+    format: "png",
+    zoom: 1, px: 0.5, py: 0.35
+  };
+  const SIZES = { wide: [1200, 600], square: [1080, 1080], tall: [1080, 1350] };
+  const NAME_FONT = "M PLUS Rounded 1c";
+  const STORE = "quoter-studio-v1", PIC_STORE = "quoter-studio-pic";
+
+  const $ = id => document.getElementById(id);
+  const canvas = $("out"), ctx = canvas.getContext("2d");
+  const status = $("status");
+  const say = t => { status.textContent = t; };
+
+  let state = { ...DEFAULTS };
+  try { Object.assign(state, JSON.parse(localStorage.getItem(STORE) || "{}")); } catch {}
+  const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+
+  /* ---------- Picture ---------- */
+  function placeholder() {
+    const c = document.createElement("canvas"); c.width = c.height = 512;
+    const g = c.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, 512, 512);
+    bg.addColorStop(0, "#7c8794"); bg.addColorStop(1, "#3b434d");
+    g.fillStyle = bg; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = "#c9d0d8";
+    g.beginPath(); g.arc(256, 205, 92, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(256, 520, 170, 190, 0, Math.PI, 0); g.fill();
+    return c;
+  }
+  const PLACEHOLDER = placeholder();
+  let avatar = null; // canvas or image
+
+  function setAvatarFromImage(img, save = true) {
+    const max = 1200, r = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    avatar = c;
+    const url = c.toDataURL("image/jpeg", 0.9);
+    $("thumb").src = url;
+    if (save) {
+      try { localStorage.setItem(PIC_STORE, url); } catch {}
+      resetPosition(false);
+    }
+    render();
+  }
+  function loadFile(file) {
+    if (!file || !file.type.startsWith("image/")) { say("That file isn't an image. Pick a PNG, JPG, GIF or WebP."); return; }
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); setAvatarFromImage(img); say(""); };
+    img.onerror = () => { URL.revokeObjectURL(url); say("Couldn't read that image. Try another file."); };
+    img.src = url;
+  }
+  $("pick").onclick = () => $("file").click();
+  $("file").onchange = e => { loadFile(e.target.files[0]); e.target.value = ""; };
+  $("clearpic").onclick = () => {
+    avatar = null; $("thumb").src = PLACEHOLDER.toDataURL();
+    try { localStorage.removeItem(PIC_STORE); } catch {}
+    resetPosition();
+  };
+  const drop = $("drop");
+  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag"); }));
+  drop.addEventListener("drop", e => loadFile(e.dataTransfer.files[0]));
+  document.addEventListener("paste", e => {
+    const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+    if (item) { e.preventDefault(); loadFile(item.getAsFile()); }
+  });
+  try {
+    const saved = localStorage.getItem(PIC_STORE);
+    if (saved) { const img = new Image(); img.onload = () => setAvatarFromImage(img, false); img.src = saved; }
+  } catch {}
+  $("thumb").src = PLACEHOLDER.toDataURL();
+
+  /* ---------- Drawing ---------- */
+  // Picture cropped to fill a box, optionally black and white.
+  let lastBox = null;
+  function pictureLayer(w, h, fill) {
+    w = Math.round(w); h = Math.round(h);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.fillStyle = fill; g.fillRect(0, 0, w, h);
+    const img = avatar || PLACEHOLDER;
+    const r = Math.max(w / img.width, h / img.height) * state.zoom;
+    const dw = img.width * r, dh = img.height * r;
+    // px/py: 0 = left/top edge of the picture, 1 = right/bottom edge
+    g.drawImage(img, (w - dw) * state.px, (h - dh) * state.py, dw, dh);
+    lastBox = { w, h, dw, dh };
+    if (state.gray) {
+      g.globalCompositeOperation = "saturation";
+      g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+      g.globalCompositeOperation = "source-over";
+    }
+    return c;
+  }
+
+  const LAYOUTS = {
+    left(W, H, s, T) {
+      const aw = Math.round(Math.min(H, W * 0.5));
+      ctx.drawImage(pictureLayer(aw, H, T.bg), 0, 0);
+      const gr = ctx.createLinearGradient(aw / 3, 0, aw, 0);
+      gr.addColorStop(0, `rgba(${T.rgb},0)`); gr.addColorStop(1, `rgba(${T.rgb},1)`);
+      ctx.fillStyle = gr; ctx.fillRect(aw / 3 - 1, 0, aw * 2 / 3 + 2, H);
+      return { area: { x: aw + 40 * s, y: H * 0.1, w: W - aw - 80 * s, h: H * 0.8 }, start: 42, wmLeft: false };
+    },
+    right(W, H, s, T) {
+      const aw = Math.round(Math.min(H, W * 0.5));
+      ctx.drawImage(pictureLayer(aw, H, T.bg), W - aw, 0);
+      const x0 = W - aw;
+      const gr = ctx.createLinearGradient(x0, 0, x0 + aw * 2 / 3, 0);
+      gr.addColorStop(0, `rgba(${T.rgb},1)`); gr.addColorStop(1, `rgba(${T.rgb},0)`);
+      ctx.fillStyle = gr; ctx.fillRect(x0 - 1, 0, aw * 2 / 3 + 1, H);
+      return { area: { x: 40 * s, y: H * 0.1, w: W - aw - 80 * s, h: H * 0.8 }, start: 42, wmLeft: true };
+    },
+    top(W, H, s, T) {
+      const ah = Math.round(H * 0.52);
+      ctx.drawImage(pictureLayer(W, ah, T.bg), 0, 0);
+      const gr = ctx.createLinearGradient(0, ah * 0.35, 0, ah);
+      gr.addColorStop(0, `rgba(${T.rgb},0)`); gr.addColorStop(1, `rgba(${T.rgb},1)`);
+      ctx.fillStyle = gr; ctx.fillRect(0, ah * 0.35 - 1, W, ah * 0.65 + 2);
+      const y = ah * 0.88;
+      return { area: { x: W * 0.08, y, w: W * 0.84, h: H - y - 48 * s }, start: 48 };
+    },
+    backdrop(W, H, s, T) {
+      ctx.drawImage(pictureLayer(W, H, T.bg), 0, 0);
+      ctx.fillStyle = `rgba(${T.rgb},0.5)`; ctx.fillRect(0, 0, W, H);
+      const gr = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.2, W / 2, H / 2, Math.hypot(W, H) / 2);
+      gr.addColorStop(0, `rgba(${T.rgb},0.25)`); gr.addColorStop(1, `rgba(${T.rgb},0.9)`);
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+      return { area: { x: W * 0.1, y: H * 0.1, w: W * 0.8, h: H * 0.8 }, start: 54 };
+    },
+    circle(W, H, s, T) {
+      const d = Math.round(Math.min(W, H) * 0.22);
+      const head = {
+        h: d + 34 * s,
+        draw(x, y, align) {
+          const cx = align === "left" ? x + d / 2 : x;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, y + d / 2, d / 2, 0, Math.PI * 2); ctx.clip();
+          ctx.drawImage(pictureLayer(d, d, T.bg), cx - d / 2, y);
+          ctx.restore();
+        }
+      };
+      return { area: { x: W * 0.1, y: H * 0.08, w: W * 0.8, h: H * 0.84 }, start: 50, head };
+    }
+  };
+
+  function wrap(text, maxW) {
+    const out = [];
+    for (const para of text.split("\n")) {
+      if (!para.trim()) { out.push(""); continue; }
+      let cur = "";
+      for (const word of para.split(/ +/)) {
+        const test = cur ? cur + " " + word : word;
+        if (ctx.measureText(test).width <= maxW) { cur = test; continue; }
+        if (cur) { out.push(cur); cur = ""; }
+        if (ctx.measureText(word).width <= maxW) { cur = word; continue; }
+        let chunk = "";
+        for (const ch of word) {
+          if (chunk && ctx.measureText(chunk + ch).width > maxW) { out.push(chunk); chunk = ch; }
+          else chunk += ch;
+        }
+        cur = chunk;
+      }
+      if (cur) out.push(cur);
+    }
+    while (out.length && out[out.length - 1] === "") out.pop();
+    return out;
+  }
+
+  function quoteFont(px) {
+    return `${state.italic ? "italic " : ""}300 ${px}px "${state.font}", Georgia, serif`;
+  }
+
+  function render() {
+    const [W, H] = SIZES[state.size] || SIZES.wide;
+    canvas.width = W; canvas.height = H;
+    const s = W / 1200;
+    const T = state.theme === "light"
+      ? { bg: "#ffffff", fg: "#111111", sub: "#7a7a7a", rgb: "255,255,255" }
+      : { bg: "#000000", fg: "#ffffff", sub: "#888888", rgb: "0,0,0" };
+
+    ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
+    const L = (LAYOUTS[state.layout] || LAYOUTS.left)(W, H, s, T);
+    const A = L.area, head = L.head;
+
+    let text = state.quote.trim();
+    if (state.marks && text) text = `“${text}”`;
+    const name = state.name.trim(), user = state.username.trim().replace(/^@/, "");
+
+    // Shrink the text until everything fits the area (same idea as the plugin).
+    let fs = L.start * s, lines, lh, afs, ufs, total;
+    const minFs = 16 * s;
+    for (;;) {
+      ctx.font = quoteFont(fs);
+      lines = text ? wrap(text, A.w) : [];
+      lh = fs * 1.25;
+      afs = Math.max(26 * s, fs * 0.66);
+      ufs = Math.max(20 * s, fs * 0.48);
+      const gap = lines.length ? Math.max(36 * s, fs * 1.2) : 0;
+      total = (head ? head.h : 0) + lines.length * lh
+        + (name ? gap + afs : 0) + (user ? (name ? 10 * s : gap) + ufs : 0);
+      if (total <= A.h || fs <= minFs) break;
+      fs = Math.max(minFs, fs - 2 * s);
+    }
+
+    const left = state.align === "left";
+    const xFor = w => left ? A.x : A.x + (A.w - w) / 2;
+    let y = A.y + Math.max(0, (A.h - total) / 2);
+
+    if (head) { head.draw(left ? A.x : A.x + A.w / 2, y, state.align); y += head.h; }
+
+    ctx.fillStyle = T.fg; ctx.font = quoteFont(fs); ctx.textBaseline = "alphabetic";
+    for (const line of lines) {
+      y += lh;
+      if (line) ctx.fillText(line, xFor(ctx.measureText(line).width), y - lh * 0.2);
+    }
+    const gap = lines.length ? Math.max(36 * s, fs * 1.2) : 0;
+    if (name) {
+      ctx.font = `italic 400 ${afs}px "${NAME_FONT}", sans-serif`;
+      ctx.fillStyle = T.fg;
+      const t = `- ${name}`;
+      y += gap + afs * 0.8;
+      ctx.fillText(t, xFor(ctx.measureText(t).width), y);
+      y += afs * 0.2;
+    }
+    if (user) {
+      ctx.font = `400 ${ufs}px "${NAME_FONT}", sans-serif`;
+      ctx.fillStyle = T.sub;
+      const t = `@${user}`;
+      y += (name ? 10 * s : gap) + ufs * 0.85;
+      ctx.fillText(t, xFor(ctx.measureText(t).width), y);
+    }
+
+    if (state.wm && state.wmText.trim()) {
+      ctx.font = `400 ${18 * s}px "${NAME_FONT}", sans-serif`;
+      ctx.fillStyle = T.sub;
+      const t = state.wmText.trim().slice(0, 32), pad = 20 * s;
+      const x = L.wmLeft ? pad : W - ctx.measureText(t).width - pad;
+      ctx.fillText(t, x, H - pad);
+    }
+  }
+
+  /* ---------- Fonts ---------- */
+  const loaded = new Set();
+  async function ensureFont(fam) {
+    if (loaded.has(fam)) return;
+    try {
+      await Promise.all([
+        document.fonts.load(`300 40px "${fam}"`),
+        document.fonts.load(`italic 300 40px "${fam}"`),
+        document.fonts.load(`400 40px "${fam}"`)
+      ]);
+    } catch {}
+    loaded.add(fam);
+  }
+
+  /* ---------- Form wiring ---------- */
+  function syncForm() {
+    document.querySelectorAll("[data-k]").forEach(el => {
+      const k = el.dataset.k;
+      if (el.type === "checkbox") el.checked = !!state[k]; else el.value = state[k];
+    });
+    ["layout", "size", "theme", "align", "format"].forEach(n => {
+      const r = document.querySelector(`input[name="${n}"][value="${state[n]}"]`);
+      if (r) r.checked = true;
+    });
+    $("wmfield").hidden = !state.wm;
+    syncZoom();
+  }
+  const form = $("form");
+  function onChange(e) {
+    const el = e.target;
+    if (el.dataset.k) state[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value;
+    else if (el.type === "radio") state[el.name] = el.value;
+    else return;
+    $("wmfield").hidden = !state.wm;
+    persist();
+    if (el.dataset.k === "font") ensureFont(state.font).then(render); else render();
+  }
+  form.addEventListener("input", onChange);
+  form.addEventListener("change", onChange);
+  form.addEventListener("submit", e => e.preventDefault());
+  document.querySelectorAll('input[name="format"]').forEach(r => r.addEventListener("change", onChange));
+
+  /* ---------- Export ---------- */
+  const fileName = ext => {
+    const words = state.quote.trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 24).replace(/[\s,.;:!?-]+$/, "") || "quote";
+    const who = state.username.trim().replace(/^@/, "") || state.name.trim() || "someone";
+    return `${words} - ${who}`.replace(/[\\/:*?"<>|]+/g, "") + "." + ext;
+  };
+  const pngBlob = () => new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/png"));
+  async function gifBlob() {
+    const { GIFEncoder, quantize, applyPalette } = window.gifenc
+      || await import("https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js");
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const palette = quantize(data, 256), index = applyPalette(data, palette);
+    const gif = GIFEncoder();
+    gif.writeFrame(index, canvas.width, canvas.height, { palette });
+    gif.finish();
+    return new Blob([gif.bytes()], { type: "image/gif" });
+  }
+
+  $("download").onclick = async () => {
+    const ext = state.format === "gif" ? "gif" : "png";
+    let blob;
+    try { blob = ext === "gif" ? await gifBlob() : await pngBlob(); }
+    catch { say(ext === "gif" ? "Couldn't make the GIF. Check your connection, or use PNG." : "Couldn't make the image."); return; }
+    const name = fileName(ext);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    say(`Downloaded ${name}`);
+  };
+
+  const copyBtn = $("copy");
+  if (!window.ClipboardItem || !navigator.clipboard?.write) copyBtn.hidden = true;
+  copyBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob() })]);
+      say("Copied. Paste it into Discord or anywhere else.");
+    } catch {
+      say("Copying images isn't allowed here. Use Download, or right-click the preview.");
+    }
+  };
+
+  /* ---------- Move and zoom the picture ---------- */
+  const zoomEl = $("zoom");
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  function syncZoom() {
+    zoomEl.value = state.zoom;
+    $("zoomOut").textContent = Math.round(state.zoom * 100) + "%";
+  }
+  let saveTimer = 0;
+  const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 250); };
+  function setZoom(z) {
+    state.zoom = clamp(z, 1, 4);
+    syncZoom(); render(); persistSoon();
+  }
+  function resetPosition(draw = true) {
+    state.zoom = 1; state.px = 0.5; state.py = 0.35;
+    syncZoom(); persist();
+    if (draw) render();
+  }
+  zoomEl.addEventListener("input", e => { e.stopPropagation(); setZoom(+zoomEl.value); });
+  $("resetPos").onclick = () => resetPosition();
+
+  // Screen pixels -> canvas pixels
+  const scale = () => canvas.width / canvas.getBoundingClientRect().width;
+  function pan(dx, dy) {
+    if (!lastBox) return;
+    const k = scale();
+    const roomX = lastBox.w - lastBox.dw, roomY = lastBox.h - lastBox.dh; // <= 0
+    if (roomX < -0.5) state.px = clamp(state.px + dx * k / roomX, 0, 1);
+    if (roomY < -0.5) state.py = clamp(state.py + dy * k / roomY, 0, 1);
+    render();
+  }
+  const pointers = new Map();
+  let pinchStart = null;
+  const dist = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  canvas.addEventListener("pointerdown", e => {
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.classList.add("dragging");
+    if (pointers.size === 2) pinchStart = { d: dist(), z: state.zoom };
+  });
+  canvas.addEventListener("pointermove", e => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size === 1) pan(dx, dy);
+    else if (pinchStart && pinchStart.d > 0) setZoom(pinchStart.z * dist() / pinchStart.d);
+  });
+  const endPointer = e => {
+    if (!pointers.delete(e.pointerId)) return;
+    if (pointers.size < 2) pinchStart = null;
+    if (!pointers.size) { canvas.classList.remove("dragging"); persist(); }
+  };
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    setZoom(state.zoom * Math.exp(-e.deltaY * 0.0015));
+  }, { passive: false });
+
+  /* ---------- Start ---------- */
+  syncForm();
+  render();
+  Promise.all([ensureFont(NAME_FONT), ensureFont(state.font)]).then(render);
+  document.fonts.ready.then(render);
+})();
+</script>
+</body>
+</html>
